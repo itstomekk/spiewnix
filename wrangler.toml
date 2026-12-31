@@ -1,0 +1,8 @@
+name = "spiewnik-api"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+[[d1_databases]]
+binding = "DB"
+database_name = "spiewnik"
+database_id = "b1a2106a-edd1-48b3-aac4-9e99d933dcd8"

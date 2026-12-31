@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Śpiewnik</title>
+<style>
+:root{--bg:#f4efe4;--ink:#1d1b17;--mut:#7a7264;--line:#d9d0bd;--chord:#8a3b12}
+body.dark{--bg:#161512;--ink:#e9e3d5;--mut:#948c7c;--line:#37332b;--chord:#f0a35e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Georgia,serif;display:flex;height:100vh}
+nav{width:300px;min-width:300px;border-right:1px solid var(--line);display:flex;flex-direction:column}
+nav h1{font-size:20px;margin:14px 14px 8px}select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin:0 14px 8px}
+#io{display:flex;gap:6px;padding:8px 14px;border-top:1px solid var(--line);font-size:13px}
+input,button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+input{margin:0 14px 8px}button{cursor:pointer}button.on{border-color:var(--chord);color:var(--chord)}
+ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}li{padding:7px 14px;cursor:pointer;border-bottom:1px solid var(--line);font-size:15px}
+li.sel{color:var(--chord);font-weight:bold}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+#bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+#view{flex:1;overflow:auto;padding:10px 16px 50vh}h2{margin:6px 0 12px}
+pre{font:var(--fs,15px)/1.4 Consolas,"DejaVu Sans Mono",monospace;white-space:pre-wrap;margin:0}
+.c{color:var(--chord);font-weight:bold}.s{color:var(--mut);font-style:italic}
+#menu{display:none}
+@media(max-width:700px){nav{position:fixed;inset:0;width:100%;background:var(--bg);z-index:2;display:none}body.list nav{display:flex}#menu{display:inline}}
+</style></head><body class="list">
+<nav><h1>Śpiewnik</h1><select id="col" title="Kolekcja"></select><input id="q" placeholder="Szukaj tytułu lub słów"><ul id="ls"></ul><div id="io"><button id="open">Otwórz swój plik</button><button id="save">Pobierz kolekcję</button><input id="file" type="file" accept=".json" hidden></div></nav>
+<main><div id="bar">
+<button id="menu">☰ Lista</button>
+<button id="dn">Ton −</button><span id="tr">ton 0</span><button id="up">Ton +</button>
+<button id="fm">A−</button><button id="fp">A+</button>
+<button id="sc">▶ Przewijaj</button><input id="sp" type="range" min="1" max="10" value="3" style="margin:0;width:110px">
+<button id="fav">☆ Ulubione</button><button id="th">Noc</button>
+</div><div id="view"></div></main>
+<script>
+const API='https://spiewnik-api.kolotom.workers.dev';let SONGS=[],colName='Śpiewnik';
+const $=i=>document.getElementById(i),N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const FLAT={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#',H:'B'};
+const CH=/^\(?([A-Ha-h])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|°)?[0-9]*(?:(?:sus|add|maj|no|b|#|-|\+)[0-9]+)*)(\/[A-Ha-h][#b]?)?\)?[*,.]?$/;
+let cur=0,shift=0,fs=15,timer=null,onlyFav=false;
+let favs=new Set(),favKey='favs';
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function note(n){const low=n[0]===n[0].toLowerCase();let u=n[0].toUpperCase()+n.slice(1);u=FLAT[u]||u;let i=N.indexOf(u);
+ if(i<0){i=N.indexOf(u[0]);if(u[1]==='#')i++;if(u[1]==='b')i--}const r=N[(i+shift+120)%12];return low?r.toLowerCase():r}
+function chord(t){if(!shift)return t;return t.replace(/(^\(?|\/)([A-Ha-h][#b]?)/g,(m,p,n)=>p+note(n))}
+function isChordLine(l){const t=l.trim().split(/\s+/).filter(x=>!/^([|x\-–:%]+|x\d+|\d+x|\(x\d+\))$/i.test(x));
+ return t.length>0&&t.every(x=>CH.test(x))&&!(t.length===1&&/^[a-h]$/.test(t[0]))}
+function line(l){if(/^\s*\[.*\]\s*$/.test(l))return '<span class="s">'+esc(l)+'</span>';
+ if(!isChordLine(l))return esc(l);
+ return l.split(/(\s+)/).map(p=>CH.test(p)?'<span class="c">'+esc(chord(p))+'</span>':esc(p)).join('')}
+function show(i){cur=i;const s=SONGS[i];$('view').innerHTML='<h2>'+esc(s.t)+'</h2><pre>'+s.b.split('\n').map(line).join('\n')+'</pre>';
+ $('tr').textContent='ton '+(shift>0?'+':'')+shift;$('fav').textContent=(favs.has(s.t)?'★':'☆')+' Ulubione';list()}
+function list(){const q=$('q').value.toLowerCase(),ul=$('ls');ul.innerHTML='';
+ SONGS.map((s,i)=>[s,i]).sort((a,b)=>a[0].t.localeCompare(b[0].t,'pl')).forEach(([s,i])=>{
+  if(onlyFav&&!favs.has(s.t))return;if(q&&!(s.t+' '+s.b).toLowerCase().includes(q))return;
+  const li=document.createElement('li');li.textContent=(favs.has(s.t)?'★ ':'')+s.t;if(i===cur)li.className='sel';
+  li.onclick=()=>{shift=0;stop();document.body.classList.remove('list');show(i);$('view').scrollTop=0};ul.appendChild(li)})}
+function stop(){clearInterval(timer);timer=null;$('sc').textContent='▶ Przewijaj';$('sc').classList.remove('on')}
+$('sc').onclick=()=>{if(timer)return stop();let acc=0;timer=setInterval(()=>{acc+=$('sp').value*0.12;const p=Math.floor(acc);if(p){$('view').scrollTop+=p;acc-=p}},50);$('sc').textContent='⏸ Stop';$('sc').classList.add('on')};
+$('up').onclick=()=>{shift=(shift+1)%12;show(cur)};$('dn').onclick=()=>{shift=(shift-1)%12;show(cur)};
+$('fp').onclick=()=>{fs=Math.min(30,fs+1);document.body.style.setProperty('--fs',fs+'px')};
+$('fm').onclick=()=>{fs=Math.max(10,fs-1);document.body.style.setProperty('--fs',fs+'px')};
+$('fav').onclick=()=>{const t=SONGS[cur].t;favs.has(t)?favs.delete(t):favs.add(t);try{localStorage.setItem(favKey,JSON.stringify([...favs]))}catch(e){}show(cur)};
+$('q').oninput=list;$('th').onclick=()=>document.body.classList.toggle('dark');$('menu').onclick=()=>{onlyFav=false;document.body.classList.add('list')};
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const li=$('ls').firstChild;li&&li.click()}});
+document.querySelector('nav h1').onclick=()=>{onlyFav=!onlyFav;document.querySelector('nav h1').textContent=onlyFav?'★ Ulubione':'Śpiewnik';list()};
+function load(songs,id,name){stop();SONGS=songs;colName=name;cur=0;shift=0;favKey='favs:'+id;favs=new Set(SONGS.filter(s=>s.fav).map(s=>s.t));
+ try{const f=JSON.parse(localStorage.getItem(favKey));if(f)favs=new Set(f)}catch(e){}
+ $('q').value='';show(0)}
+const msg=t=>{$('view').textContent=t};
+async function get(p){const r=await fetch(API+p);if(!r.ok)throw new Error(r.status);return r.json()}
+async function pick(id){msg('Ładuję…');try{const d=await get('/api/collections/'+encodeURIComponent(id));
+ load(d.songs,id,$('col').selectedOptions[0].textContent);history.replaceState(null,'','?k='+id)}catch(e){msg('Nie udało się załadować piosenek. Odśwież stronę.')}}
+$('col').onchange=()=>pick($('col').value);
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{const d=JSON.parse(await f.text());
+ const s=(d.songs||d).map(x=>({t:String(x.t||x.title),b:String(x.b||x.body),fav:!!x.fav}));if(!s.length)throw 0;load(s,'local:'+f.name,f.name)}catch(e){alert('Plik musi być JSON: {"songs":[{"title":"...","body":"..."}]}')}$('file').value=''};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({name:colName,songs:SONGS.map(s=>({title:s.t,body:s.b,fav:favs.has(s.t)}))},null,1)],{type:'application/json'}));a.download='spiewnik.json';a.click()};
+(async()=>{msg('Ładuję…');try{const d=await get('/api/collections');d.collections.forEach(c=>$('col').add(new Option(c.name,c.id)));
+ const k=new URLSearchParams(location.search).get('k');if(d.collections.some(c=>c.id===k))$('col').value=k;await pick($('col').value)}catch(e){msg('Nie udało się połączyć z bazą. Odśwież stronę.')}})();
+</script></body></html>
