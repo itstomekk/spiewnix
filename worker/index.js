@@ -1,3 +1,4 @@
+import {normalize} from './normalize.js';
 // ŚpiewniX API. Reading is public. A songbook is changed only with its edit key (stored as SHA-256).
 // Songbooks without a key (tomek) are managed with wrangler only.
 const MAX_BOOKS = 300, MAX_SONGS = 500, MAX_BODY = 400_000, NEW_PER_DAY = 5;
@@ -17,7 +18,7 @@ function clean(list) {
   for (const x of list) {
     const t = String(x?.title ?? '').trim(), b = String(x?.body ?? '').replace(/\r/g, '');
     if (!t || t.length > 200 || !b.trim() || b.length > 20000) return null;
-    out.push({t, b, fav: x.fav ? 1 : 0});
+    out.push({t, b: normalize(b), fav: x.fav ? 1 : 0});
   }
   return out;
 }
