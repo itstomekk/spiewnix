@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Śpiewnik</title>
+<title>ŚpiewniX</title>
 <style>
 :root{--bg:#f4efe4;--ink:#1d1b17;--mut:#7a7264;--line:#d9d0bd;--chord:#8a3b12}
 body.dark{--bg:#161512;--ink:#e9e3d5;--mut:#948c7c;--line:#37332b;--chord:#f0a35e}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Georgia,serif;display:flex;height:100vh}
 nav{width:300px;min-width:300px;border-right:1px solid var(--line);display:flex;flex-direction:column}
 nav h1{font-size:20px;margin:14px 14px 8px}select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin:0 14px 8px}
-#io{display:flex;gap:6px;padding:8px 14px;border-top:1px solid var(--line);font-size:13px}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(560px,94vw)}dialog input,dialog textarea{width:100%;margin:4px 0 10px}textarea{font:14px Consolas,monospace;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px}
+#io{flex-wrap:wrap;display:flex;gap:6px;padding:8px 14px;border-top:1px solid var(--line);font-size:13px}
 input,button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
 input{margin:0 14px 8px}button{cursor:pointer}button.on{border-color:var(--chord);color:var(--chord)}
 ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}li{padding:7px 14px;cursor:pointer;border-bottom:1px solid var(--line);font-size:15px}
@@ -21,7 +22,7 @@ pre{font:var(--fs,15px)/1.4 Consolas,"DejaVu Sans Mono",monospace;white-space:pr
 #menu{display:none}
 @media(max-width:700px){nav{position:fixed;inset:0;width:100%;background:var(--bg);z-index:2;display:none}body.list nav{display:flex}#menu{display:inline}}
 </style></head><body class="list">
-<nav><h1>Śpiewnik</h1><select id="col" title="Kolekcja"></select><input id="q" placeholder="Szukaj tytułu lub słów"><ul id="ls"></ul><div id="io"><button id="open">Otwórz swój plik</button><button id="save">Pobierz kolekcję</button><input id="file" type="file" accept=".json" hidden></div></nav>
+<nav><h1>ŚpiewniX</h1><select id="col" title="Kolekcja"></select><input id="q" placeholder="Szukaj tytułu lub słów"><ul id="ls"></ul><div id="io"><button id="new">+ Nowy śpiewnik</button><button id="add" hidden>+ Piosenka</button><button id="open">Otwórz swój plik</button><button id="save">Pobierz kolekcję</button><input id="file" type="file" accept=".json" hidden></div></nav>
 <main><div id="bar">
 <button id="menu">☰ Lista</button>
 <button id="dn">Ton −</button><span id="tr">ton 0</span><button id="up">Ton +</button>
@@ -29,8 +30,16 @@ pre{font:var(--fs,15px)/1.4 Consolas,"DejaVu Sans Mono",monospace;white-space:pr
 <button id="sc">▶ Przewijaj</button><input id="sp" type="range" min="1" max="10" value="3" style="margin:0;width:110px">
 <button id="fav">☆ Ulubione</button><button id="th">Noc</button>
 </div><div id="view"></div></main>
+<dialog id="dlg"><form method="dialog" id="form">
+<h3 id="dt"></h3>
+<div id="book"><label>Adres (małe litery, cyfry, myślnik)<input id="fh" maxlength="30" placeholder="np. ania"></label><label>Nazwa<input id="fn" maxlength="60" placeholder="Śpiewnik Ani"></label>
+<label>Plik JSON (opcjonalnie)<input id="ff" type="file" accept=".json"></label></div>
+<label>Tytuł piosenki<input id="st" maxlength="200" placeholder="Wykonawca - tytuł"></label>
+<label>Tekst z chwytami<textarea id="sb" rows="10"></textarea></label>
+<p><small>Śpiewnik jest publiczny. Dodawaj teksty, które możesz udostępnić.</small></p>
+<p id="err"></p><button type="button" id="ok">Zapisz</button> <button value="x">Anuluj</button></form></dialog>
 <script>
-const API='https://spiewnik-api.kolotom.workers.dev';let SONGS=[],colName='Śpiewnik';
+const API='https://spiewnik-api.kolotom.workers.dev';let SONGS=[],colName='ŚpiewniX';
 const $=i=>document.getElementById(i),N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FLAT={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#',H:'B'};
 const CH=/^\(?([A-Ha-h])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|°)?[0-9]*(?:(?:sus|add|maj|no|b|#|-|\+)[0-9]+)*)(\/[A-Ha-h][#b]?)?\)?[*,.]?$/;
@@ -60,19 +69,43 @@ $('fm').onclick=()=>{fs=Math.max(10,fs-1);document.body.style.setProperty('--fs'
 $('fav').onclick=()=>{const t=SONGS[cur].t;favs.has(t)?favs.delete(t):favs.add(t);try{localStorage.setItem(favKey,JSON.stringify([...favs]))}catch(e){}show(cur)};
 $('q').oninput=list;$('th').onclick=()=>document.body.classList.toggle('dark');$('menu').onclick=()=>{onlyFav=false;document.body.classList.add('list')};
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const li=$('ls').firstChild;li&&li.click()}});
-document.querySelector('nav h1').onclick=()=>{onlyFav=!onlyFav;document.querySelector('nav h1').textContent=onlyFav?'★ Ulubione':'Śpiewnik';list()};
+document.querySelector('nav h1').onclick=()=>{onlyFav=!onlyFav;document.querySelector('nav h1').textContent=onlyFav?'★ Ulubione':'ŚpiewniX';list()};
 function load(songs,id,name){stop();SONGS=songs;colName=name;cur=0;shift=0;favKey='favs:'+id;favs=new Set(SONGS.filter(s=>s.fav).map(s=>s.t));
  try{const f=JSON.parse(localStorage.getItem(favKey));if(f)favs=new Set(f)}catch(e){}
  $('q').value='';show(0)}
 const msg=t=>{$('view').textContent=t};
 async function get(p){const r=await fetch(API+p);if(!r.ok)throw new Error(r.status);return r.json()}
-async function pick(id){msg('Ładuję…');try{const d=await get('/api/collections/'+encodeURIComponent(id));
- load(d.songs,id,$('col').selectedOptions[0].textContent);history.replaceState(null,'','?k='+id)}catch(e){msg('Nie udało się załadować piosenek. Odśwież stronę.')}}
+const BASE=location.pathname.startsWith('/spiewnix/')?'/spiewnix/':'/';
+let book=null;
+const getKey=id=>{try{return localStorage.getItem('key:'+id)}catch(e){return null}};
+const handle=()=>location.pathname.slice(BASE.length).split('/')[0].toLowerCase();
+async function pick(id,push=true){msg('Ładuję…');try{const d=await get('/api/collections/'+encodeURIComponent(id));
+ book=id;$('col').value=id;load(d.songs,id,d.name);document.title=d.name+' · ŚpiewniX';$('add').hidden=!getKey(id);
+ if(push&&handle()!==id)history.pushState(null,'',BASE+id)}catch(e){book=null;$('add').hidden=true;msg('Nie ma takiego śpiewnika albo baza nie odpowiada.')}}
 $('col').onchange=()=>pick($('col').value);
+window.onpopstate=()=>pick(handle()||'tomek',false);
+async function send(path,body,key){const r=await fetch(API+path,{method:'POST',headers:{'content-type':'application/json',...(key?{authorization:'Bearer '+key}:{})},body:JSON.stringify(body)});
+ const d=await r.json();if(!r.ok)throw new Error(d.error);return d}
+const ERR={'handle taken':'Ten adres jest zajęty.','bad handle':'Adres: 2-30 znaków, małe litery, cyfry, myślnik.','bad songbook':'Podaj nazwę i przynajmniej jedną piosenkę.','bad songs':'Podaj tytuł i tekst.','daily limit':'Limit nowych śpiewników na dziś.','too big':'Plik jest za duży (limit 400 kB).','wrong key':'Brak uprawnień do tego śpiewnika.'};
+let mode='new';
+function dialog(m){mode=m;$('form').reset();$('err').textContent='';$('dt').textContent=m==='new'?'Nowy śpiewnik':'Nowa piosenka';$('book').hidden=m!=='new';$('dlg').showModal()}
+$('new').onclick=()=>dialog('new');$('add').onclick=()=>dialog('add');
+async function fileSongs(f){const d=JSON.parse(await f.text());return (d.songs||d).map(x=>({title:String(x.title||x.t),body:String(x.body||x.b),fav:!!x.fav}))}
+$('ok').onclick=async()=>{$('ok').disabled=true;$('err').textContent='';try{
+ const one=$('st').value.trim()?[{title:$('st').value,body:$('sb').value}]:[];
+ if(mode==='add'){await send('/api/collections/'+book+'/songs',{songs:one},getKey(book));$('dlg').close();await pick(book)}
+ else{const f=$('ff').files[0],id=$('fh').value.trim().toLowerCase();const songs=(f?await fileSongs(f):[]).concat(one);
+  const d=await send('/api/collections',{handle:id,name:$('fn').value,songs});try{localStorage.setItem('key:'+d.handle,d.key)}catch(e){}
+  $('dlg').close();await list_books();await pick(d.handle);
+  prompt('Gotowe. To klucz do edycji tego śpiewnika (ta przeglądarka już go pamięta). Zapisz go:',d.key)}
+}catch(e){$('err').textContent=ERR[e.message]||'Nie udało się: '+e.message}$('ok').disabled=false};
+async function list_books(){const d=await get('/api/collections');$('col').length=0;d.collections.forEach(c=>$('col').add(new Option(c.name+' (/'+c.id+')',c.id)))}
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{const d=JSON.parse(await f.text());
  const s=(d.songs||d).map(x=>({t:String(x.t||x.title),b:String(x.b||x.body),fav:!!x.fav}));if(!s.length)throw 0;load(s,'local:'+f.name,f.name)}catch(e){alert('Plik musi być JSON: {"songs":[{"title":"...","body":"..."}]}')}$('file').value=''};
 $('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({name:colName,songs:SONGS.map(s=>({title:s.t,body:s.b,fav:favs.has(s.t)}))},null,1)],{type:'application/json'}));a.download='spiewnik.json';a.click()};
-(async()=>{msg('Ładuję…');try{const d=await get('/api/collections');d.collections.forEach(c=>$('col').add(new Option(c.name,c.id)));
- const k=new URLSearchParams(location.search).get('k');if(d.collections.some(c=>c.id===k))$('col').value=k;await pick($('col').value)}catch(e){msg('Nie udało się połączyć z bazą. Odśwież stronę.')}})();
+(async()=>{msg('Ładuję…');const u=new URLSearchParams(location.search);
+ const key=new URLSearchParams(location.hash.slice(1)).get('key');
+ try{await list_books();const id=handle()||u.get('k')||'tomek';
+  if(key){localStorage.setItem('key:'+id,key);history.replaceState(null,'',location.pathname)}await pick(id,false)}catch(e){msg('Nie udało się połączyć z bazą. Odśwież stronę.')}})();
 </script></body></html>

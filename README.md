@@ -1,13 +1,14 @@
-# 🎸 Śpiewnik
+# 🎸 ŚpiewniX
 
-![Songbook with a demo song](.github/readme/app.png)
+![ŚpiewniX with a demo song](.github/readme/app.png)
 
-Song collections with chords in the browser: **https://itstomekk.github.io/spiewnik/**
+Songbooks with chords in the browser: **https://itstomekk.github.io/spiewnix/**
 
+- Every songbook has its own address, for example https://itstomekk.github.io/spiewnix/tomek
 - Search, transpose, auto-scroll, font size, favourites, night mode.
-- Songs load from a Cloudflare D1 database through a small read-only Worker (`https://spiewnik-api.kolotom.workers.dev`).
-- Open your own collection from a JSON file (it stays in your browser) or download one.
+- Anyone can create a public songbook and add songs. The edit key is shown once and kept in the browser.
+- Songs live in a Cloudflare D1 database behind a small Worker (`https://spiewnik-api.kolotom.workers.dev`).
+- Open a JSON file locally or download a songbook: `{"songs":[{"title":"...","body":"chords and lyrics","fav":false}]}`
 
-File format: `{"songs":[{"title":"...","body":"chords and lyrics","fav":false}]}`
-
-Layout: `docs/` the app (GitHub Pages), `worker/` API and database schema. Song texts are not stored in this repo and belong to their authors.
+Layout: `docs/index.html` the app (`404.html` and `tomek/index.html` are copies for the pretty addresses), `worker/` API and schema.
+Song texts are not stored in this repo and belong to their authors.
