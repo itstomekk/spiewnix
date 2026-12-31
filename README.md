@@ -1,5 +1,7 @@
 # 🎸 Śpiewnik
 
+![Songbook with a demo song](.github/readme/app.png)
+
 Song collections with chords in the browser: **https://itstomekk.github.io/spiewnik/**
 
 - Search, transpose, auto-scroll, font size, favourites, night mode.
